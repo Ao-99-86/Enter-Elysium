@@ -1,8 +1,6 @@
 "use client";
 
-import { Bot, LogIn, Plus, X } from "lucide-react";
-import { type FormEvent, useState } from "react";
-import { normalizeRoomCode } from "@/lib/useGameShellState";
+import { Bot } from "lucide-react";
 import styles from "./Mobile.module.css";
 
 const STARTING_BOARD: string[] = [
@@ -46,28 +44,18 @@ function pieceGlyph(char: string): string {
 export type LobbyProps = {
   busy: boolean;
   error: string | null;
-  joinCode: string;
-  setJoinCode: (value: string) => void;
   onSolo: () => void;
-  onCreate: () => void;
-  onJoin: (event?: FormEvent) => void;
 };
 
 export function Lobby({
   busy,
   error,
-  joinCode,
-  setJoinCode,
-  onSolo,
-  onCreate,
-  onJoin
+  onSolo
 }: LobbyProps) {
-  const [joinOpen, setJoinOpen] = useState(false);
-
   return (
     <div className={styles.lobby}>
       <div className={styles.lobbyHeader}>
-        <span className={styles.lobbyKicker}>Online Chess</span>
+        <span className={styles.lobbyKicker}>Solo Chess</span>
         <h1 className={styles.lobbyTitle}>
           Entering
           <br />
@@ -110,80 +98,18 @@ export function Lobby({
         <div className={styles.lobbyBoardReflection} />
       </div>
 
-      {joinOpen ? (
-        <form
-          className={styles.lobbyActions}
-          onSubmit={(event) => {
-            event.preventDefault();
-            onJoin(event);
-          }}
+      <div className={styles.lobbyActions}>
+        <button
+          className={styles.lobbyPrimary}
+          disabled={busy}
+          onClick={onSolo}
+          type="button"
         >
-          <input
-            aria-label="Room code"
-            autoFocus
-            className={styles.lobbyJoinInput}
-            inputMode="text"
-            maxLength={8}
-            onChange={(event) =>
-              setJoinCode(normalizeRoomCode(event.target.value))
-            }
-            placeholder="CODE"
-            value={joinCode}
-          />
-          <div className={styles.lobbySecondaryRow}>
-            <button
-              className={styles.lobbySecondary}
-              onClick={() => setJoinOpen(false)}
-              type="button"
-            >
-              <X size={16} />
-              Cancel
-            </button>
-            <button
-              className={styles.lobbyPrimary}
-              disabled={busy || joinCode.length === 0}
-              type="submit"
-            >
-              <LogIn size={16} />
-              Join
-            </button>
-          </div>
-          {error ? <p className={styles.lobbyError}>{error}</p> : null}
-        </form>
-      ) : (
-        <div className={styles.lobbyActions}>
-          <button
-            className={styles.lobbyPrimary}
-            disabled={busy}
-            onClick={onSolo}
-            type="button"
-          >
-            <Bot size={18} />
-            Play vs AI Elysium
-          </button>
-          <div className={styles.lobbySecondaryRow}>
-            <button
-              className={styles.lobbySecondary}
-              disabled={busy}
-              onClick={onCreate}
-              type="button"
-            >
-              <Plus size={16} />
-              New room
-            </button>
-            <button
-              className={styles.lobbySecondary}
-              disabled={busy}
-              onClick={() => setJoinOpen(true)}
-              type="button"
-            >
-              <LogIn size={16} />
-              Join
-            </button>
-          </div>
-          {error ? <p className={styles.lobbyError}>{error}</p> : null}
-        </div>
-      )}
+          <Bot size={18} />
+          Play vs AI Elysium
+        </button>
+        {error ? <p className={styles.lobbyError}>{error}</p> : null}
+      </div>
     </div>
   );
 }

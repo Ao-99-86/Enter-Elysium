@@ -33,19 +33,7 @@ function normalizeRoomId(roomId: string): string {
 }
 
 function playerColorForToken(room: Room, token?: string): PlayerColor | undefined {
-  if (!token) {
-    return undefined;
-  }
-
-  if (token === room.whiteToken) {
-    return "white";
-  }
-
-  if (token === room.blackToken) {
-    return "black";
-  }
-
-  return undefined;
+  return token === room.playerToken ? room.playerColor : undefined;
 }
 
 function classifyGame(chess: Chess): Pick<Room, "status" | "result" | "winner"> {
@@ -82,11 +70,9 @@ function classifyGame(chess: Chess): Pick<Room, "status" | "result" | "winner"> 
 
 function publicRoom(room: Room, playerToken?: string): PublicRoom {
   const chess = new Chess(room.fen);
-  const mode = room.mode ?? "multiplayer";
 
   return {
     id: room.id,
-    mode,
     aiColor: room.aiColor,
     fen: room.fen,
     pgn: room.pgn,
@@ -94,10 +80,6 @@ function publicRoom(room: Room, playerToken?: string): PublicRoom {
     status: room.status,
     result: room.result,
     winner: room.winner,
-    players: {
-      white: mode === "single-player" ? true : Boolean(room.whiteToken),
-      black: mode === "single-player" ? true : Boolean(room.blackToken)
-    },
     moves: room.moves,
     lastMove: room.moves.at(-1),
     playerColor: playerColorForToken(room, playerToken),
@@ -135,48 +117,6 @@ function toMoveRecord(move: Move, playedAt: number): MoveRecord {
     fen: move.after,
     playedAt
   };
-}
-
-export async function createRoom(store: RoomStore): Promise<{
-  roomId: string;
-  playerToken: string;
-  color: PlayerColor;
-  room: PublicRoom;
-}> {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const roomId = generateRoomId();
-    const existing = await store.getRoom(roomId);
-
-    if (existing) {
-      continue;
-    }
-
-    const now = Date.now();
-    const playerToken = generateToken();
-    const room: Room = {
-      id: roomId,
-      mode: "multiplayer",
-      fen: STARTING_FEN,
-      pgn: "",
-      whiteToken: playerToken,
-      status: "waiting",
-      moves: [],
-      createdAt: now,
-      updatedAt: now,
-      version: 1
-    };
-
-    await store.setRoom(room);
-
-    return {
-      roomId,
-      playerToken,
-      color: "white",
-      room: publicRoom(room, playerToken)
-    };
-  }
-
-  throw new RoomError(503, "room_id_exhausted", "Could not allocate a room code.");
 }
 
 export type SoloColorChoice = "white" | "black" | "random";
@@ -221,12 +161,11 @@ export async function createSinglePlayerRoom(
     const playerToken = generateToken();
     const room: Room = {
       id: roomId,
-      mode: "single-player",
       aiColor,
+      playerColor,
+      playerToken,
       fen: STARTING_FEN,
       pgn: "",
-      whiteToken: playerColor === "white" ? playerToken : generateToken(),
-      blackToken: playerColor === "black" ? playerToken : generateToken(),
       status: "active",
       moves: [],
       createdAt: now,
@@ -264,48 +203,7 @@ export async function createSinglePlayerRoom(
     };
   }
 
-  throw new RoomError(503, "room_id_exhausted", "Could not allocate a room code.");
-}
-
-export async function joinRoom(
-  store: RoomStore,
-  roomId: string
-): Promise<{
-  roomId: string;
-  playerToken: string;
-  color: PlayerColor;
-  room: PublicRoom;
-}> {
-  const room = await requireRoom(store, roomId);
-  const mode = room.mode ?? "multiplayer";
-
-  if (mode === "single-player") {
-    throw new RoomError(409, "single_player_room", "Solo rooms cannot be joined.");
-  }
-
-  if (room.blackToken) {
-    throw new RoomError(409, "room_full", "Room already has two players.");
-  }
-
-  const now = Date.now();
-  const playerToken = generateToken();
-  const updated: Room = {
-    ...room,
-    mode,
-    blackToken: playerToken,
-    status: "active",
-    updatedAt: now,
-    version: room.version + 1
-  };
-
-  await store.setRoom(updated);
-
-  return {
-    roomId: updated.id,
-    playerToken,
-    color: "black",
-    room: publicRoom(updated, playerToken)
-  };
+  throw new RoomError(503, "room_id_exhausted", "Could not allocate a solo game.");
 }
 
 export async function getRoom(
@@ -323,10 +221,6 @@ export async function submitMove(
   input: SubmitMoveInput
 ): Promise<PublicRoom> {
   const room = await requireRoom(store, roomId);
-
-  if (room.status === "waiting") {
-    throw new RoomError(409, "room_waiting", "The room is waiting for a second player.");
-  }
 
   if (room.status === "over") {
     throw new RoomError(409, "game_over", "The game is already over.");
@@ -362,11 +256,8 @@ export async function submitMove(
   const moveRecords = [toMoveRecord(move, playedAt)];
   let updatedAt = playedAt;
   let finalGameState = gameState;
-  const mode = room.mode ?? "multiplayer";
 
   if (
-    mode === "single-player" &&
-    room.aiColor &&
     finalGameState.status === "active" &&
     chessColorToPlayerColor(chess.turn()) === room.aiColor
   ) {
@@ -386,7 +277,6 @@ export async function submitMove(
 
   const updated: Room = {
     ...room,
-    mode,
     fen: chess.fen(),
     pgn: chess.pgn(),
     status: finalGameState.status,

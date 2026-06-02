@@ -1,8 +1,7 @@
 import type { Color, PieceSymbol, Square } from "chess.js";
 
 export type PlayerColor = "white" | "black";
-export type RoomMode = "multiplayer" | "single-player";
-export type RoomStatus = "waiting" | "active" | "over";
+export type RoomStatus = "active" | "over";
 export type GameResult =
   | "checkmate"
   | "stalemate"
@@ -26,12 +25,11 @@ export type MoveRecord = {
 
 export type Room = {
   id: string;
-  mode: RoomMode;
-  aiColor?: PlayerColor;
+  aiColor: PlayerColor;
+  playerColor: PlayerColor;
+  playerToken: string;
   fen: string;
   pgn: string;
-  whiteToken: string;
-  blackToken?: string;
   status: RoomStatus;
   result?: GameResult;
   winner?: PlayerColor;
@@ -43,18 +41,13 @@ export type Room = {
 
 export type PublicRoom = {
   id: string;
-  mode: RoomMode;
-  aiColor?: PlayerColor;
+  aiColor: PlayerColor;
   fen: string;
   pgn: string;
   turn: PlayerColor;
   status: RoomStatus;
   result?: GameResult;
   winner?: PlayerColor;
-  players: {
-    white: boolean;
-    black: boolean;
-  };
   moves: MoveRecord[];
   lastMove?: MoveRecord;
   playerColor?: PlayerColor;

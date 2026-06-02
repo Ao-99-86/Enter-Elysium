@@ -15,7 +15,6 @@ import { SettingsSheet, type MobileSettings } from "./SettingsSheet";
 import { SoloSetupScreen } from "./SoloSetupScreen";
 import { StatusPill, type StatusPillTone } from "./StatusPill";
 import { TurnBand } from "./TurnBand";
-import { WaitingOverlay } from "./WaitingOverlay";
 import { useLocalStorageState } from "@/lib/useLocalStorageState";
 import type { GameShellState, PromotionChoice } from "@/lib/useGameShellState";
 import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
@@ -54,16 +53,7 @@ function statusInfo(
     return {
       label: "No game",
       tone: "amber",
-      hint: "Choose a mode below.",
-      isOver: false
-    };
-  }
-
-  if (room.status === "waiting") {
-    return {
-      label: "Waiting…",
-      tone: "blue",
-      hint: "Share your code.",
+      hint: "Start a game below.",
       isOver: false
     };
   }
@@ -91,7 +81,7 @@ function statusInfo(
     return {
       label: "Check!",
       tone: "red",
-      hint: yourTurn ? "Address the threat." : "Opponent under threat.",
+      hint: yourTurn ? "Address the threat." : "AI under threat.",
       isOver: false
     };
   }
@@ -106,12 +96,9 @@ function statusInfo(
   }
 
   return {
-    label: room.mode === "single-player" ? "AI thinking" : "Opponent thinking",
+    label: "AI thinking",
     tone: "blue",
-    hint:
-      room.mode === "single-player"
-        ? "AI is responding."
-        : "Waiting for their move.",
+    hint: "AI is responding.",
     isOver: false
   };
 }
@@ -162,8 +149,6 @@ export function MobileChrome({ state }: { state: GameShellState }) {
     room,
     busy,
     error,
-    joinCode,
-    setJoinCode,
     playerColor,
     selectedSquare,
     sceneLegalTargets,
@@ -184,13 +169,10 @@ export function MobileChrome({ state }: { state: GameShellState }) {
     startSoloSetup,
     updateSoloConfig,
     cancelSoloSetup,
-    createNewRoom,
     createSoloRoom,
-    joinExistingRoom,
     handleSquareClick,
     confirmPromotion,
     cancelPromotion,
-    copyRoomCode,
     leaveRoom
   } = state;
 
@@ -239,15 +221,12 @@ export function MobileChrome({ state }: { state: GameShellState }) {
   const inGame = Boolean(room);
   const isLobby = !inGame && !pendingSoloConfig;
   const isSoloSetup = !inGame && Boolean(pendingSoloConfig);
-  const isWaiting = room?.status === "waiting";
   const isOver = room?.status === "over";
-  const isMultiplayer = room?.mode === "multiplayer";
   const isPlay = room?.status === "active";
 
   const opponentColor: PlayerColor =
     playerColor === "black" ? "white" : "black";
-  const opponentName =
-    room?.mode === "single-player" ? "AI Elysium" : "Opponent";
+  const opponentName = "AI Elysium";
   const opponentActive = isPlay && room?.turn === opponentColor;
   const youActive = isPlay && room?.turn === playerColor;
 
@@ -259,12 +238,8 @@ export function MobileChrome({ state }: { state: GameShellState }) {
     if (!room) {
       return;
     }
-    if (room.mode === "single-player") {
-      void createSoloRoom({ color: playerColor ?? "white" });
-    } else {
-      leaveRoom();
-    }
-  }, [createSoloRoom, leaveRoom, playerColor, room]);
+    void createSoloRoom({ color: playerColor ?? "white" });
+  }, [createSoloRoom, playerColor, room]);
 
   const handlePromotionPick = useCallback(
     (piece: PromotionChoice) => {
@@ -297,11 +272,7 @@ export function MobileChrome({ state }: { state: GameShellState }) {
         <Lobby
           busy={Boolean(busy)}
           error={error}
-          joinCode={joinCode}
-          onCreate={createNewRoom}
-          onJoin={joinExistingRoom}
           onSolo={startSoloSetup}
-          setJoinCode={setJoinCode}
         />
       ) : null}
 
@@ -382,10 +353,6 @@ export function MobileChrome({ state }: { state: GameShellState }) {
         />
       ) : null}
 
-      {isWaiting && room ? (
-        <WaitingOverlay code={room.id} onCopy={copyRoomCode} />
-      ) : null}
-
       {pendingPromotion && playerColor ? (
         <PromotionSheet
           color={playerColor}
@@ -396,10 +363,8 @@ export function MobileChrome({ state }: { state: GameShellState }) {
 
       {sheet === "actions" ? (
         <ActionSheet
-          isMultiplayer={Boolean(isMultiplayer)}
           isPlay={Boolean(isPlay)}
           onClose={() => setSheet(null)}
-          onCopyCode={copyRoomCode}
           onEnterFocus={() => {
             setSheet(null);
             enterFocusMode();
@@ -414,7 +379,6 @@ export function MobileChrome({ state }: { state: GameShellState }) {
             leaveRoom();
           }}
           onToggleSound={toggleSound}
-          roomCode={room?.id}
           soundOn={audioPlaying}
         />
       ) : null}
