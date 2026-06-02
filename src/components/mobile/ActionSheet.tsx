@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Copy,
   DoorOpen,
   Flag,
   HelpCircle,
@@ -16,9 +15,6 @@ import { SheetRow } from "./SheetRow";
 import styles from "./Mobile.module.css";
 
 export type ActionSheetProps = {
-  roomCode?: string;
-  onCopyCode?: () => void;
-  isMultiplayer: boolean;
   isPlay: boolean;
   soundOn: boolean;
   onToggleSound: () => void;
@@ -30,9 +26,6 @@ export type ActionSheetProps = {
 };
 
 export function ActionSheet({
-  roomCode,
-  onCopyCode,
-  isMultiplayer,
   isPlay,
   soundOn,
   onToggleSound,
@@ -58,23 +51,6 @@ export function ActionSheet({
             <X size={16} />
           </button>
         </div>
-
-        {isMultiplayer && roomCode ? (
-          <div className={styles.sheetRoomRow}>
-            <div>
-              <div className={styles.sheetRoomLabel}>Room</div>
-              <div className={styles.sheetRoomCode}>{roomCode}</div>
-            </div>
-            <button
-              className={styles.copyButton}
-              onClick={onCopyCode}
-              type="button"
-            >
-              <Copy size={14} />
-              Copy
-            </button>
-          </div>
-        ) : null}
 
         <div className={styles.sheetGroup}>
           <SheetRow
@@ -120,7 +96,7 @@ export function ActionSheet({
           <SheetRow
             danger
             icon={<DoorOpen size={18} />}
-            label="Leave room"
+            label="Leave game"
             onClick={onLeave}
             sub="Back to the lobby"
           />

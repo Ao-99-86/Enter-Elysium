@@ -2,7 +2,6 @@
 
 import { Chess, type PieceSymbol, type Square } from "chess.js";
 import {
-  type FormEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -15,17 +14,12 @@ import { getCheckState } from "@/lib/inCheck";
 import type {
   SoloColorChoice
 } from "@/lib/rooms/service";
-import type {
-  PlayerColor,
-  PublicRoom,
-  RoomMode
-} from "@/lib/rooms/types";
+import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
 
 export type Session = {
   roomId: string;
   playerToken: string;
   color: PlayerColor;
-  mode?: RoomMode;
 };
 
 type RoomActionResponse = {
@@ -35,7 +29,7 @@ type RoomActionResponse = {
   room: PublicRoom;
 };
 
-export type BusyAction = "create" | "solo" | "join" | "move" | "refresh" | null;
+export type BusyAction = "solo" | "move" | null;
 
 export type PromotionChoice = Extract<PieceSymbol, "q" | "r" | "b" | "n">;
 
@@ -214,10 +208,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function normalizeRoomCode(value: string): string {
-  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-}
-
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
@@ -226,7 +216,7 @@ function wait(ms: number): Promise<void> {
 
 function saveSession(session: Session): void {
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  window.history.replaceState(null, "", `/?room=${session.roomId}`);
+  window.history.replaceState(null, "", "/");
 }
 
 function clearStoredSession(): void {
@@ -283,7 +273,6 @@ export type GameShellState = ReturnType<typeof useGameShellState>;
 export function useGameShellState() {
   const [room, setRoom] = useState<PublicRoom | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [joinCode, setJoinCode] = useState("");
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
@@ -359,15 +348,14 @@ export function useGameShellState() {
     setMoveAnimation(null);
   }, []);
 
-  // Restore session and read ?room= param on first mount.
+  // Restore the user's own solo session on first mount.
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
     }
 
-    const queryRoom = new URLSearchParams(window.location.search).get("room");
-    if (queryRoom) {
-      setJoinCode(normalizeRoomCode(queryRoom));
+    if (window.location.search) {
+      window.history.replaceState(null, "", "/");
     }
 
     const stored = loadSession();
@@ -401,19 +389,10 @@ export function useGameShellState() {
           setDisplayFen(null);
         }
 
-        if (refreshed.mode === "single-player") {
-          setJoinCode("");
-        }
-
-        if (
-          refreshed.playerColor &&
-          (refreshed.playerColor !== session.color ||
-            refreshed.mode !== session.mode)
-        ) {
+        if (refreshed.playerColor && refreshed.playerColor !== session.color) {
           const updatedSession: Session = {
             ...session,
-            color: refreshed.playerColor,
-            mode: refreshed.mode
+            color: refreshed.playerColor
           };
           setSession(updatedSession);
           saveSession(updatedSession);
@@ -430,10 +409,7 @@ export function useGameShellState() {
     };
 
     refresh();
-    const interval = window.setInterval(
-      refresh,
-      room?.status === "waiting" ? 1500 : 2000
-    );
+    const interval = window.setInterval(refresh, 2000);
 
     return () => {
       cancelled = true;
@@ -493,35 +469,6 @@ export function useGameShellState() {
     setPendingSoloConfig(null);
   }, []);
 
-  const createNewRoom = useCallback(async () => {
-    cancelMoveAnimation();
-    setBusy("create");
-    setError(null);
-
-    try {
-      const result = await api<RoomActionResponse>("/api/rooms", {
-        method: "POST"
-      });
-      const nextSession: Session = {
-        roomId: result.roomId,
-        playerToken: result.playerToken,
-        color: result.color,
-        mode: result.room.mode
-      };
-      saveSession(nextSession);
-      setSession(nextSession);
-      setRoom(result.room);
-      setJoinCode(result.roomId);
-      setSelectedSquare(null);
-    } catch (createError) {
-      setError(
-        createError instanceof Error ? createError.message : "Create failed."
-      );
-    } finally {
-      setBusy(null);
-    }
-  }, [cancelMoveAnimation]);
-
   const createSoloRoom = useCallback(
     async (config?: Partial<PendingSoloConfig>) => {
       cancelMoveAnimation();
@@ -542,13 +489,11 @@ export function useGameShellState() {
         const nextSession: Session = {
           roomId: result.roomId,
           playerToken: result.playerToken,
-          color: result.color,
-          mode: result.room.mode
+          color: result.color
         };
         saveSession(nextSession);
         setSession(nextSession);
         setRoom(result.room);
-        setJoinCode("");
         setSelectedSquare(null);
         setPendingSoloConfig(null);
       } catch (soloError) {
@@ -560,45 +505,6 @@ export function useGameShellState() {
       }
     },
     [cancelMoveAnimation, pendingSoloConfig]
-  );
-
-  const joinExistingRoom = useCallback(
-    async (event?: FormEvent) => {
-      event?.preventDefault();
-      const roomId = normalizeRoomCode(joinCode);
-
-      if (!roomId) {
-        setError("Enter a room code.");
-        return;
-      }
-
-      cancelMoveAnimation();
-      setBusy("join");
-      setError(null);
-
-      try {
-        const result = await api<RoomActionResponse>(
-          `/api/rooms/${roomId}/join`,
-          { method: "POST" }
-        );
-        const nextSession: Session = {
-          roomId: result.roomId,
-          playerToken: result.playerToken,
-          color: result.color,
-          mode: result.room.mode
-        };
-        saveSession(nextSession);
-        setSession(nextSession);
-        setRoom(result.room);
-        setJoinCode(result.roomId);
-        setSelectedSquare(null);
-      } catch (joinError) {
-        setError(joinError instanceof Error ? joinError.message : "Join failed.");
-      } finally {
-        setBusy(null);
-      }
-    },
-    [cancelMoveAnimation, joinCode]
   );
 
   const submitMove = useCallback(
@@ -753,17 +659,6 @@ export function useGameShellState() {
     setPendingPromotion(null);
   }, []);
 
-  const copyRoomCode = useCallback(async () => {
-    if (!room) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(room.id);
-    } catch {
-      setError("Could not copy the room code.");
-    }
-  }, [room]);
-
   const leaveRoom = useCallback(() => {
     cancelMoveAnimation();
     exitFocusMode();
@@ -779,8 +674,6 @@ export function useGameShellState() {
   return {
     room,
     session,
-    joinCode,
-    setJoinCode,
     selectedSquare,
     busy,
     error,
@@ -811,13 +704,10 @@ export function useGameShellState() {
     startSoloSetup,
     updateSoloConfig,
     cancelSoloSetup,
-    createNewRoom,
     createSoloRoom,
-    joinExistingRoom,
     handleSquareClick,
     confirmPromotion,
     cancelPromotion,
-    copyRoomCode,
     leaveRoom,
     enterFocusMode,
     exitFocusMode,

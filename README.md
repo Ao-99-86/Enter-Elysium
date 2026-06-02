@@ -1,6 +1,6 @@
 # Entering Elysium Online Chess
 
-A Vercel-hosted online chess game with procedural Three.js visuals, room-code multiplayer, legal move validation, and ambient audio.
+A Vercel-hosted solo chess game with procedural Three.js visuals, server-side legal move validation, deterministic AI replies, and ambient audio.
 
 ## Production
 
@@ -10,7 +10,7 @@ A Vercel-hosted online chess game with procedural Three.js visuals, room-code mu
 - Production branch: `main`
 - Redis resource: Vercel Marketplace Redis, `enter-elysium-redis`
 
-The production deployment was last verified on May 16, 2026. The smoke test created a room, joined it from a second browser session, activated the game, and submitted the legal move `e2` to `e4`.
+The production deployment was last verified on May 16, 2026. After deploying this solo-only build, smoke test by starting a solo game and submitting the legal move `e2` to `e4`.
 
 ## Local Development
 
@@ -45,7 +45,7 @@ Deployment checklist:
 2. Confirm `REDIS_URL` is populated for Production, Preview, and Development.
 3. Deploy production from `main`.
 4. Verify the deployment builds successfully.
-5. Smoke test the production URL by creating a room, joining from another browser session, and submitting a legal move.
+5. Smoke test the production URL by starting a solo game and submitting a legal move.
 
 If `REDIS_URL` changes after a failed deployment, redeploy production so the new environment value is included.
 

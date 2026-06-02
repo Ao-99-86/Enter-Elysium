@@ -5,21 +5,18 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
-  Clipboard,
   DoorOpen,
   Gamepad2,
-  LogIn,
   Maximize2,
   Minimize2,
   MousePointer2,
-  Plus,
   RotateCw,
   Smartphone,
   Volume2,
   VolumeX
 } from "lucide-react";
 import { useCallback } from "react";
-import { normalizeRoomCode, type GameShellState } from "@/lib/useGameShellState";
+import type { GameShellState } from "@/lib/useGameShellState";
 import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
 
 const ElysiumScene = dynamic(
@@ -33,37 +30,23 @@ const ElysiumScene = dynamic(
 
 function statusText(room: PublicRoom | null, playerColor?: PlayerColor): string {
   if (!room) {
-    return "Start a solo game, create a room, or join by code.";
-  }
-
-  if (room.status === "waiting") {
-    return `Room ${room.id} is waiting for black.`;
+    return "Start a solo game against Elysium AI.";
   }
 
   if (room.status === "over") {
-    if (room.mode === "single-player" && room.winner) {
+    if (room.winner) {
       return room.winner === playerColor
         ? "Checkmate. You win."
         : "Checkmate. Elysium AI wins.";
     }
 
-    if (room.result === "checkmate" && room.winner) {
-      return `Checkmate. ${room.winner === "white" ? "White" : "Black"} wins.`;
-    }
-
     return `Game over by ${room.result ?? "draw"}.`;
   }
 
-  if (room.mode === "single-player") {
-    if (room.turn === playerColor) {
-      return "Your move. Tap a piece, then a highlighted square.";
-    }
-    return "Elysium AI to move.";
+  if (room.turn === playerColor) {
+    return "Your move. Tap a piece, then a highlighted square.";
   }
-
-  const turn = room.turn === "white" ? "White" : "Black";
-  const marker = playerColor === room.turn ? " Your move." : "";
-  return `${turn} to move.${marker}`;
+  return "Elysium AI to move.";
 }
 
 function statusClass(room: PublicRoom | null): string {
@@ -181,8 +164,6 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
     room,
     busy,
     error,
-    joinCode,
-    setJoinCode,
     focusMode,
     panelCollapsed,
     setPanelCollapsed,
@@ -199,11 +180,8 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
     audioVolume,
     setAudioVolume,
     audioError,
-    createNewRoom,
     createSoloRoom,
-    joinExistingRoom,
     handleSquareClick,
-    copyRoomCode,
     leaveRoom,
     exitFocusMode,
     toggleFocusMode
@@ -260,7 +238,7 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
           {panelCollapsed ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </button>
         <div className="brand-block">
-          <span className="kicker">Online Chess</span>
+          <span className="kicker">Solo Chess</span>
           <h1>Entering Elysium</h1>
         </div>
 
@@ -268,18 +246,14 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
           <span className={`status-dot ${statusClass(room)}`} />
           <span>
             <strong>
-              {room?.mode === "single-player"
-                ? "Solo vs AI"
-                : playerColor
-                  ? `${playerColor} player`
-                  : "No seat"}
+              {room ? "Solo vs AI" : "No game"}
             </strong>{" "}
             {statusText(room, playerColor)}
           </span>
         </div>
 
         <div className="control-group">
-          <div className="button-row">
+          <div className="button-row single-action">
             <button
               className="primary-button"
               disabled={Boolean(busy)}
@@ -290,17 +264,6 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
             >
               <Bot size={18} />
               Solo vs AI
-            </button>
-            <button
-              className="secondary-button"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                void createNewRoom();
-              }}
-              type="button"
-            >
-              <Plus size={18} />
-              New room
             </button>
           </div>
 
@@ -330,47 +293,11 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
             </button>
           </div>
 
-          <form className="button-row" onSubmit={joinExistingRoom}>
-            <input
-              aria-label="Room code"
-              maxLength={8}
-              onChange={(event) =>
-                setJoinCode(normalizeRoomCode(event.target.value))
-              }
-              placeholder="ROOM CODE"
-              value={joinCode}
-            />
-            <button
-              className="secondary-button"
-              disabled={Boolean(busy)}
-              type="submit"
-            >
-              <LogIn size={18} />
-              Join
-            </button>
-          </form>
-
-          {room?.mode === "multiplayer" ? (
-            <div className="room-code">
-              <div>
-                <span>Room</span>
-                <strong>{room.id}</strong>
-              </div>
-              <button
-                className="icon-button"
-                onClick={copyRoomCode}
-                title="Copy room code"
-                type="button"
-              >
-                <Clipboard size={18} />
-                Copy
-              </button>
-            </div>
-          ) : room ? (
+          {room ? (
             <div className="room-code solo-room">
               <div>
                 <span>Opponent</span>
-                <strong>AI BLACK</strong>
+                <strong>{`AI ${room.aiColor.toUpperCase()}`}</strong>
               </div>
             </div>
           ) : null}
@@ -386,7 +313,7 @@ export function DesktopChrome({ state }: { state: GameShellState }) {
         <ControlsGuide />
 
         <div className="moves">
-          {busy === "refresh" ? <RotateCw size={18} /> : null}
+          {busy === "move" ? <RotateCw size={18} /> : null}
           <MoveList moves={room?.moves ?? []} />
         </div>
 

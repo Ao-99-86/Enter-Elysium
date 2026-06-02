@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Entering Elysium is a Next.js 16 online chess app. The main UI is a client-side Three.js chess scene with a side-panel control surface. Multiplayer and solo games are backed by room APIs under `src/app/api/rooms`, with chess rules enforced by `chess.js` in `src/lib/rooms/service.ts`.
+Entering Elysium is a Next.js 16 solo chess app. The main UI is a client-side Three.js chess scene with a side-panel control surface. Solo games are backed by room APIs under `src/app/api/rooms`, with chess rules and AI replies enforced by `chess.js` in `src/lib/rooms/service.ts`.
 
 Production uses Redis through `REDIS_URL`; local development falls back to an in-memory room store when `REDIS_URL` is unset. Do not add `NEXT_PUBLIC_*` environment requirements unless the client truly needs them.
 
@@ -21,7 +21,7 @@ Production uses Redis through `REDIS_URL`; local development falls back to an in
 - `src/components/GameShell.tsx`: client state, room/session lifecycle, polling, audio controls, move submission, and side-panel UI.
 - `src/components/ElysiumScene.tsx`: React Three Fiber board, pieces, shaders, animation, camera, and square interaction.
 - `src/app/api/rooms/**/route.ts`: Node runtime API route handlers.
-- `src/lib/rooms/service.ts`: room creation, joining, public room shaping, move validation, game state classification, and solo AI replies.
+- `src/lib/rooms/service.ts`: solo room creation, public room shaping, move validation, game state classification, and AI replies.
 - `src/lib/rooms/ai.ts`: deterministic greedy solo AI move choice.
 - `src/lib/rooms/types.ts`: shared room and move types.
 - `src/lib/rooms/store.ts`: chooses Redis or memory store.
@@ -39,7 +39,7 @@ Production uses Redis through `REDIS_URL`; local development falls back to an in
 - Room IDs are normalized to uppercase. Keep store keys uppercase and avoid introducing case-sensitive room lookup behavior.
 - The memory store uses `globalThis` so local hot reload and tests can share room state; tests call `resetMemoryRoomStore()`.
 - Solo AI currently plays black automatically after the human move if the game is still active. Keep AI behavior deterministic unless intentionally changing tests and UX.
-- `GameShell` stores the session in `localStorage` under `enter-elysium-session` and mirrors the room code in the URL query.
+- `GameShell` stores the solo session in `localStorage` under `enter-elysium-session`.
 - The scene component is dynamically imported with `ssr: false`; keep browser-only Three.js/Web Audio behavior out of server components.
 
 ## Frontend Style

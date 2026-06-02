@@ -2,7 +2,7 @@
 
 ## Project Snapshot
 
-Entering Elysium is a Next.js 16 online chess app with a client-side React Three Fiber chess scene and a compact side-panel control surface. Multiplayer and solo games use room APIs under `src/app/api/rooms`, while chess legality, game results, and solo AI replies are enforced server-side through `chess.js` in `src/lib/rooms/service.ts`.
+Entering Elysium is a Next.js 16 solo chess app with a client-side React Three Fiber chess scene and a compact side-panel control surface. Solo games use room APIs under `src/app/api/rooms`, while chess legality, game results, and AI replies are enforced server-side through `chess.js` in `src/lib/rooms/service.ts`.
 
 Production uses Redis through `REDIS_URL`. Local development intentionally works without Redis by falling back to the in-memory room store. Do not add `NEXT_PUBLIC_*` environment variables unless client code truly needs them.
 
@@ -21,7 +21,7 @@ Production uses Redis through `REDIS_URL`. Local development intentionally works
 - `src/components/GameShell.tsx`: client state, room/session lifecycle, polling, audio controls, move submission, and side-panel UI.
 - `src/components/ElysiumScene.tsx`: React Three Fiber board, pieces, shaders, animation, camera, and square interaction.
 - `src/app/api/rooms/**/route.ts`: Node runtime API route handlers.
-- `src/lib/rooms/service.ts`: room creation, joining, public room shaping, move validation, game state classification, and solo AI replies.
+- `src/lib/rooms/service.ts`: solo room creation, public room shaping, move validation, game state classification, and AI replies.
 - `src/lib/rooms/ai.ts`: deterministic greedy solo AI move choice.
 - `src/lib/rooms/types.ts`: shared room and move types.
 - `src/lib/rooms/store.ts`: chooses Redis or memory store.
