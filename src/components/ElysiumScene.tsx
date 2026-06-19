@@ -33,7 +33,7 @@ import type {
   Texture,
   WebGLRenderer
 } from "three";
-import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
+import type { PlayerColor, GameState } from "@/lib/rooms/types";
 
 type ScenePiece = {
   square: Square;
@@ -42,7 +42,7 @@ type ScenePiece = {
 };
 
 type ElysiumSceneProps = {
-  room: PublicRoom | null;
+  room: GameState | null;
   displayFen?: string;
   playerColor?: PlayerColor;
   selectedSquare: Square | null;

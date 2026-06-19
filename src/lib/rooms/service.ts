@@ -1,42 +1,28 @@
 import crypto from "node:crypto";
-import { Chess, type Move, type PieceSymbol, type Square } from "chess.js";
+import { Chess, type Move, type Square } from "chess.js";
 import { chooseGreedyAiMove } from "./ai";
 import { RoomError } from "./errors";
 import type {
   GameResult,
+  GameState,
   MoveRecord,
   PlayerColor,
-  PublicRoom,
-  Room,
-  RoomStore,
   SubmitMoveInput
 } from "./types";
 import { chessColorToPlayerColor } from "./types";
 
-const ROOM_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const ROOM_ID_LENGTH = 6;
+const GAME_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const GAME_ID_LENGTH = 6;
 const STARTING_FEN = new Chess().fen();
 
-function generateRoomId(): string {
-  return Array.from({ length: ROOM_ID_LENGTH }, () => {
-    const index = crypto.randomInt(ROOM_ID_ALPHABET.length);
-    return ROOM_ID_ALPHABET[index];
+function generateGameId(): string {
+  return Array.from({ length: GAME_ID_LENGTH }, () => {
+    const index = crypto.randomInt(GAME_ID_ALPHABET.length);
+    return GAME_ID_ALPHABET[index];
   }).join("");
 }
 
-function generateToken(): string {
-  return crypto.randomBytes(24).toString("base64url");
-}
-
-function normalizeRoomId(roomId: string): string {
-  return roomId.trim().toUpperCase();
-}
-
-function playerColorForToken(room: Room, token?: string): PlayerColor | undefined {
-  return token === room.playerToken ? room.playerColor : undefined;
-}
-
-function classifyGame(chess: Chess): Pick<Room, "status" | "result" | "winner"> {
+function classifyGame(chess: Chess): Pick<GameState, "status" | "result" | "winner"> {
   if (!chess.isGameOver()) {
     return { status: "active" };
   }
@@ -68,36 +54,6 @@ function classifyGame(chess: Chess): Pick<Room, "status" | "result" | "winner"> 
   return { status: "over", result: "draw" satisfies GameResult };
 }
 
-function publicRoom(room: Room, playerToken?: string): PublicRoom {
-  const chess = new Chess(room.fen);
-
-  return {
-    id: room.id,
-    aiColor: room.aiColor,
-    fen: room.fen,
-    pgn: room.pgn,
-    turn: chessColorToPlayerColor(chess.turn()),
-    status: room.status,
-    result: room.result,
-    winner: room.winner,
-    moves: room.moves,
-    lastMove: room.moves.at(-1),
-    playerColor: playerColorForToken(room, playerToken),
-    createdAt: room.createdAt,
-    updatedAt: room.updatedAt,
-    version: room.version
-  };
-}
-
-async function requireRoom(store: RoomStore, roomId: string): Promise<Room> {
-  const room = await store.getRoom(normalizeRoomId(roomId));
-  if (!room) {
-    throw new RoomError(404, "room_not_found", "Room not found.");
-  }
-
-  return room;
-}
-
 function isPromotionMove(chess: Chess, from: Square, to: Square): boolean {
   return chess
     .moves({ square: from, verbose: true })
@@ -119,6 +75,28 @@ function toMoveRecord(move: Move, playedAt: number): MoveRecord {
   };
 }
 
+function toGameState(
+  id: string,
+  chess: Chess,
+  playerColor: PlayerColor,
+  aiColor: PlayerColor,
+  moves: MoveRecord[],
+  state: Pick<GameState, "status" | "result" | "winner">
+): GameState {
+  return {
+    id,
+    aiColor,
+    playerColor,
+    fen: chess.fen(),
+    turn: chessColorToPlayerColor(chess.turn()),
+    status: state.status,
+    result: state.result,
+    winner: state.winner,
+    moves,
+    lastMove: moves.at(-1)
+  };
+}
+
 export type SoloColorChoice = "white" | "black" | "random";
 
 export type CreateSinglePlayerRoomOptions = {
@@ -137,103 +115,50 @@ function resolveSoloColor(choice: SoloColorChoice | undefined): PlayerColor {
   return "white";
 }
 
-export async function createSinglePlayerRoom(
-  store: RoomStore,
+export function createSinglePlayerRoom(
   options: CreateSinglePlayerRoomOptions = {}
-): Promise<{
-  roomId: string;
-  playerToken: string;
-  color: PlayerColor;
-  room: PublicRoom;
-}> {
+): { color: PlayerColor; game: GameState } {
   const playerColor = resolveSoloColor(options.color);
   const aiColor: PlayerColor = playerColor === "white" ? "black" : "white";
 
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const roomId = generateRoomId();
-    const existing = await store.getRoom(roomId);
+  const id = generateGameId();
+  const chess = new Chess(STARTING_FEN);
+  const moves: MoveRecord[] = [];
 
-    if (existing) {
-      continue;
+  // When the player picks black, the AI plays white and must make the opening
+  // move so the game arrives in the player's-turn state.
+  if (aiColor === "white") {
+    const aiMove = chooseGreedyAiMove(chess);
+    if (aiMove) {
+      const applied = chess.move({
+        from: aiMove.from,
+        to: aiMove.to,
+        ...(aiMove.promotion ? { promotion: aiMove.promotion } : {})
+      });
+      moves.push(toMoveRecord(applied, Date.now()));
     }
-
-    const now = Date.now();
-    const playerToken = generateToken();
-    const room: Room = {
-      id: roomId,
-      aiColor,
-      playerColor,
-      playerToken,
-      fen: STARTING_FEN,
-      pgn: "",
-      status: "active",
-      moves: [],
-      createdAt: now,
-      updatedAt: now,
-      version: 1
-    };
-
-    // When the player picks black, AI plays white and must make the first move
-    // so the room arrives in the player's-turn state.
-    if (aiColor === "white") {
-      const chess = new Chess(room.fen);
-      const aiMove = chooseGreedyAiMove(chess);
-      if (aiMove) {
-        const applied = chess.move({
-          from: aiMove.from,
-          to: aiMove.to,
-          ...(aiMove.promotion ? { promotion: aiMove.promotion } : {})
-        });
-        const playedAt = Date.now();
-        room.fen = chess.fen();
-        room.pgn = chess.pgn();
-        room.moves.push(toMoveRecord(applied, playedAt));
-        room.updatedAt = playedAt;
-        room.version += 1;
-      }
-    }
-
-    await store.setRoom(room);
-
-    return {
-      roomId,
-      playerToken,
-      color: playerColor,
-      room: publicRoom(room, playerToken)
-    };
   }
 
-  throw new RoomError(503, "room_id_exhausted", "Could not allocate a solo game.");
+  return {
+    color: playerColor,
+    game: toGameState(id, chess, playerColor, aiColor, moves, classifyGame(chess))
+  };
 }
 
-export async function getRoom(
-  store: RoomStore,
-  roomId: string,
-  playerToken?: string
-): Promise<PublicRoom> {
-  const room = await requireRoom(store, roomId);
-  return publicRoom(room, playerToken);
-}
+export function submitMove(input: SubmitMoveInput): GameState {
+  let chess: Chess;
+  try {
+    chess = new Chess(input.fen);
+  } catch {
+    throw new RoomError(400, "invalid_state", "Malformed game state.");
+  }
 
-export async function submitMove(
-  store: RoomStore,
-  roomId: string,
-  input: SubmitMoveInput
-): Promise<PublicRoom> {
-  const room = await requireRoom(store, roomId);
-
-  if (room.status === "over") {
+  if (classifyGame(chess).status === "over") {
     throw new RoomError(409, "game_over", "The game is already over.");
   }
 
-  const playerColor = playerColorForToken(room, input.playerToken);
-  if (!playerColor) {
-    throw new RoomError(403, "invalid_player", "Player token does not belong to this room.");
-  }
-
-  const chess = new Chess(room.fen);
   const expectedColor = chessColorToPlayerColor(chess.turn());
-  if (playerColor !== expectedColor) {
+  if (input.playerColor !== expectedColor) {
     throw new RoomError(409, "wrong_turn", `It is ${expectedColor}'s turn.`);
   }
 
@@ -251,43 +176,26 @@ export async function submitMove(
     throw new RoomError(400, "illegal_move", "Illegal chess move.");
   }
 
-  const playedAt = Date.now();
-  const gameState = classifyGame(chess);
-  const moveRecords = [toMoveRecord(move, playedAt)];
-  let updatedAt = playedAt;
-  let finalGameState = gameState;
+  const moves: MoveRecord[] = [...input.moves, toMoveRecord(move, Date.now())];
+  let gameState = classifyGame(chess);
 
+  // The AI replies in the same request so the client never has to poll.
   if (
-    finalGameState.status === "active" &&
-    chessColorToPlayerColor(chess.turn()) === room.aiColor
+    gameState.status === "active" &&
+    chessColorToPlayerColor(chess.turn()) === input.aiColor
   ) {
     const aiMove = chooseGreedyAiMove(chess);
 
     if (aiMove) {
-      const appliedAiMove = chess.move({
+      const applied = chess.move({
         from: aiMove.from,
         to: aiMove.to,
         ...(aiMove.promotion ? { promotion: aiMove.promotion } : {})
       });
-      updatedAt = Date.now();
-      moveRecords.push(toMoveRecord(appliedAiMove, updatedAt));
-      finalGameState = classifyGame(chess);
+      moves.push(toMoveRecord(applied, Date.now()));
+      gameState = classifyGame(chess);
     }
   }
 
-  const updated: Room = {
-    ...room,
-    fen: chess.fen(),
-    pgn: chess.pgn(),
-    status: finalGameState.status,
-    result: finalGameState.result,
-    winner: finalGameState.winner,
-    moves: [...room.moves, ...moveRecords],
-    updatedAt,
-    version: room.version + moveRecords.length
-  };
-
-  await store.setRoom(updated);
-
-  return publicRoom(updated, input.playerToken);
+  return toGameState(input.id, chess, input.playerColor, input.aiColor, moves, gameState);
 }

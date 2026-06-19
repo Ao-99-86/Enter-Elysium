@@ -14,19 +14,11 @@ import { getCheckState } from "@/lib/inCheck";
 import type {
   SoloColorChoice
 } from "@/lib/rooms/service";
-import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
-
-export type Session = {
-  roomId: string;
-  playerToken: string;
-  color: PlayerColor;
-};
+import type { GameState, PlayerColor } from "@/lib/rooms/types";
 
 type RoomActionResponse = {
-  roomId: string;
-  playerToken: string;
   color: PlayerColor;
-  room: PublicRoom;
+  game: GameState;
 };
 
 export type BusyAction = "solo" | "move" | null;
@@ -130,7 +122,7 @@ function engulfEpisodeDelay(
   return minimum + (hashString(`${roomId}:engulf:${episode}`) % (spread + 1));
 }
 
-function isBoardInversionActive(room: PublicRoom | null): boolean {
+function isBoardInversionActive(room: GameState | null): boolean {
   if (!room || room.status !== "active") {
     return false;
   }
@@ -159,7 +151,7 @@ function isBoardInversionActive(room: PublicRoom | null): boolean {
   return moveCount >= triggerMoveCount;
 }
 
-function isPlanetEngulfActive(room: PublicRoom | null): boolean {
+function isPlanetEngulfActive(room: GameState | null): boolean {
   if (!room || room.status !== "active") {
     return false;
   }
@@ -214,31 +206,45 @@ function wait(ms: number): Promise<void> {
   });
 }
 
-function saveSession(session: Session): void {
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+function saveGame(game: GameState): void {
+  window.localStorage.setItem(SESSION_KEY, JSON.stringify(game));
   window.history.replaceState(null, "", "/");
 }
 
-function clearStoredSession(): void {
+function clearStoredGame(): void {
   window.localStorage.removeItem(SESSION_KEY);
   window.history.replaceState(null, "", "/");
 }
 
-function loadSession(): Session | null {
+function canParseFen(fen: string): boolean {
+  try {
+    const probe = new Chess(fen);
+    return Boolean(probe.fen());
+  } catch {
+    return false;
+  }
+}
+
+function loadGame(): GameState | null {
   const raw = window.localStorage.getItem(SESSION_KEY);
   if (!raw) {
     return null;
   }
   try {
-    return JSON.parse(raw) as Session;
+    const game = JSON.parse(raw) as GameState;
+    if (!game || typeof game.fen !== "string" || !canParseFen(game.fen)) {
+      clearStoredGame();
+      return null;
+    }
+    return game;
   } catch {
-    clearStoredSession();
+    clearStoredGame();
     return null;
   }
 }
 
 function isOwnPiece(
-  room: PublicRoom,
+  room: GameState,
   square: Square,
   playerColor?: PlayerColor
 ): boolean {
@@ -254,7 +260,7 @@ function isOwnPiece(
 }
 
 function detectPromotion(
-  room: PublicRoom,
+  room: GameState,
   from: Square,
   to: Square
 ): boolean {
@@ -271,8 +277,7 @@ function detectPromotion(
 export type GameShellState = ReturnType<typeof useGameShellState>;
 
 export function useGameShellState() {
-  const [room, setRoom] = useState<PublicRoom | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [room, setRoom] = useState<GameState | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState<string | null>(null);
@@ -333,7 +338,7 @@ export function useGameShellState() {
     };
   }, []);
 
-  const playerColor = room?.playerColor ?? session?.color;
+  const playerColor = room?.playerColor;
   const boardInverted = useMemo(() => isBoardInversionActive(room), [room]);
   const planetEngulfActive = useMemo(
     () => isPlanetEngulfActive(room),
@@ -348,7 +353,8 @@ export function useGameShellState() {
     setMoveAnimation(null);
   }, []);
 
-  // Restore the user's own solo session on first mount.
+  // Restore the in-progress solo game on first mount. Solo play is stateless on
+  // the server, so the full game lives in localStorage and resumes from here.
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
@@ -358,64 +364,11 @@ export function useGameShellState() {
       window.history.replaceState(null, "", "/");
     }
 
-    const stored = loadSession();
+    const stored = loadGame();
     if (stored) {
-      setSession(stored);
+      setRoom(stored);
     }
   }, []);
-
-  // Poll for refreshes whenever we have an active session.
-  useEffect(() => {
-    if (!session) {
-      return undefined;
-    }
-
-    let cancelled = false;
-
-    const refresh = async () => {
-      try {
-        const refreshed = await api<PublicRoom>(
-          `/api/rooms/${session.roomId}?playerToken=${encodeURIComponent(
-            session.playerToken
-          )}`
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        if (!animationLockRef.current) {
-          setRoom(refreshed);
-          setDisplayFen(null);
-        }
-
-        if (refreshed.playerColor && refreshed.playerColor !== session.color) {
-          const updatedSession: Session = {
-            ...session,
-            color: refreshed.playerColor
-          };
-          setSession(updatedSession);
-          saveSession(updatedSession);
-        }
-      } catch (refreshError) {
-        if (!cancelled) {
-          setError(
-            refreshError instanceof Error
-              ? refreshError.message
-              : "Refresh failed."
-          );
-        }
-      }
-    };
-
-    refresh();
-    const interval = window.setInterval(refresh, 2000);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [room?.status, session]);
 
   const legalTargets = useMemo<Square[]>(() => {
     if (!room || !selectedSquare || room.status !== "active") {
@@ -486,14 +439,8 @@ export function useGameShellState() {
           body: JSON.stringify({ color: merged.color }),
           method: "POST"
         });
-        const nextSession: Session = {
-          roomId: result.roomId,
-          playerToken: result.playerToken,
-          color: result.color
-        };
-        saveSession(nextSession);
-        setSession(nextSession);
-        setRoom(result.room);
+        saveGame(result.game);
+        setRoom(result.game);
         setSelectedSquare(null);
         setPendingSoloConfig(null);
       } catch (soloError) {
@@ -514,7 +461,7 @@ export function useGameShellState() {
       targets: Square[],
       promotion?: PromotionChoice
     ) => {
-      if (!room || !session) {
+      if (!room) {
         return;
       }
 
@@ -532,22 +479,24 @@ export function useGameShellState() {
       const isActiveRun = () => animationRunRef.current === runId;
 
       try {
-        const updated = await api<PublicRoom>(
-          `/api/rooms/${room.id}/move`,
-          {
-            body: JSON.stringify({
-              from,
-              to,
-              playerToken: session.playerToken,
-              ...(promotion ? { promotion } : {})
-            }),
-            method: "POST"
-          }
-        );
+        const updated = await api<GameState>("/api/rooms/move", {
+          body: JSON.stringify({
+            id: room.id,
+            from,
+            to,
+            fen: room.fen,
+            playerColor: room.playerColor,
+            aiColor: room.aiColor,
+            moves: room.moves,
+            ...(promotion ? { promotion } : {})
+          }),
+          method: "POST"
+        });
         const confirmedMoves = updated.moves.slice(previousMoveCount);
 
         if (confirmedMoves.length === 0) {
           setRoom(updated);
+          saveGame(updated);
           setDisplayFen(null);
           setHeldLegalTargets([]);
           setSelectedSquare(null);
@@ -590,6 +539,7 @@ export function useGameShellState() {
         }
 
         setRoom(updated);
+        saveGame(updated);
         setDisplayFen(null);
       } catch (moveError) {
         setError(moveError instanceof Error ? moveError.message : "Move failed.");
@@ -603,7 +553,7 @@ export function useGameShellState() {
         }
       }
     },
-    [room, session]
+    [room]
   );
 
   const handleSquareClick = useCallback(
@@ -662,8 +612,7 @@ export function useGameShellState() {
   const leaveRoom = useCallback(() => {
     cancelMoveAnimation();
     exitFocusMode();
-    clearStoredSession();
-    setSession(null);
+    clearStoredGame();
     setRoom(null);
     setSelectedSquare(null);
     setError(null);
@@ -673,7 +622,6 @@ export function useGameShellState() {
 
   return {
     room,
-    session,
     selectedSquare,
     busy,
     error,

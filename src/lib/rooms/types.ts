@@ -23,52 +23,35 @@ export type MoveRecord = {
   playedAt: number;
 };
 
-export type Room = {
+// The full client-held game state and the wire shape returned by the room APIs.
+// Solo games are single-client, so the client persists this in localStorage and
+// sends { id, fen, playerColor, aiColor, moves } back with each move. The server
+// stays authoritative for move legality and result classification but keeps no
+// state of its own — `id` is a client-owned identifier used only for deterministic
+// scene effects and animation keys.
+export type GameState = {
   id: string;
   aiColor: PlayerColor;
   playerColor: PlayerColor;
-  playerToken: string;
   fen: string;
-  pgn: string;
-  status: RoomStatus;
-  result?: GameResult;
-  winner?: PlayerColor;
-  moves: MoveRecord[];
-  createdAt: number;
-  updatedAt: number;
-  version: number;
-};
-
-export type PublicRoom = {
-  id: string;
-  aiColor: PlayerColor;
-  fen: string;
-  pgn: string;
   turn: PlayerColor;
   status: RoomStatus;
   result?: GameResult;
   winner?: PlayerColor;
   moves: MoveRecord[];
   lastMove?: MoveRecord;
-  playerColor?: PlayerColor;
-  createdAt: number;
-  updatedAt: number;
-  version: number;
 };
 
 export type SubmitMoveInput = {
+  id: string;
   from: Square;
   to: Square;
   promotion?: Extract<PieceSymbol, "q" | "r" | "b" | "n">;
-  playerToken: string;
+  fen: string;
+  playerColor: PlayerColor;
+  aiColor: PlayerColor;
+  moves: MoveRecord[];
 };
-
-export type RoomStore = {
-  getRoom(roomId: string): Promise<Room | null>;
-  setRoom(room: Room): Promise<void>;
-};
-
-export const ROOM_TTL_SECONDS = 60 * 60 * 8;
 
 export function chessColorToPlayerColor(color: Color): PlayerColor {
   return color === "w" ? "white" : "black";

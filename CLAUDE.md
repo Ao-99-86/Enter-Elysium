@@ -4,7 +4,7 @@
 
 Entering Elysium is a Next.js 16 solo chess app with a client-side React Three Fiber chess scene and a compact side-panel control surface. Solo games use room APIs under `src/app/api/rooms`, while chess legality, game results, and AI replies are enforced server-side through `chess.js` in `src/lib/rooms/service.ts`.
 
-Production uses Redis through `REDIS_URL`. Local development intentionally works without Redis by falling back to the in-memory room store. Do not add `NEXT_PUBLIC_*` environment variables unless client code truly needs them.
+Solo play is stateless on the server: the browser holds the game (React state plus `localStorage`) and sends it with each move, while the server validates legality and computes AI replies through `chess.js` without persisting anything. There is no database — the app needs no `REDIS_URL` or other backend store. Do not add `NEXT_PUBLIC_*` environment variables unless client code truly needs them.
 
 ## Commands
 
@@ -18,25 +18,22 @@ Production uses Redis through `REDIS_URL`. Local development intentionally works
 ## Key Files
 
 - `src/app/page.tsx`: renders `GameShell`.
-- `src/components/GameShell.tsx`: client state, room/session lifecycle, polling, audio controls, move submission, and side-panel UI.
+- `src/components/GameShell.tsx`: composes the chrome and the scene from `useGameShellState`.
+- `src/lib/useGameShellState.ts`: client game lifecycle — solo creation, `localStorage` persistence/restore, move submission, animation, and audio/scene state.
 - `src/components/ElysiumScene.tsx`: React Three Fiber board, pieces, shaders, animation, camera, and square interaction.
-- `src/app/api/rooms/**/route.ts`: Node runtime API route handlers.
-- `src/lib/rooms/service.ts`: solo room creation, public room shaping, move validation, game state classification, and AI replies.
+- `src/app/api/rooms/solo/route.ts`: stateless solo game creation.
+- `src/app/api/rooms/move/route.ts`: stateless move submission (client supplies the position).
+- `src/lib/rooms/service.ts`: solo game creation, game-state shaping, move validation, game-state classification, and AI replies.
 - `src/lib/rooms/ai.ts`: deterministic greedy solo AI move choice.
-- `src/lib/rooms/types.ts`: shared room and move types.
-- `src/lib/rooms/store.ts`: chooses Redis or memory store.
-- `src/lib/rooms/memory-store.ts`: local/test in-memory store.
-- `src/lib/rooms/redis-store.ts`: Redis store with room TTL.
+- `src/lib/rooms/types.ts`: shared `GameState` and move types.
 - `src/lib/rooms/service.test.ts`: service and AI coverage.
 
 ## Implementation Rules
 
-- Keep chess legality and game-result logic in `src/lib/rooms/service.ts`; the client must not be the source of truth for legal moves.
-- Use `chess.js` APIs for legal moves, FEN, PGN, check, checkmate, draw, and promotion behavior.
-- Preserve the `Room` and `PublicRoom` split. Never expose player tokens through `PublicRoom`.
-- Keep API route handlers on `export const runtime = "nodejs"` because Redis may be used.
-- Follow the current route-handler shape where dynamic `params` are awaited promises.
-- Normalize room IDs to uppercase and keep store keys uppercase.
+- Keep chess legality and game-result logic in `src/lib/rooms/service.ts`; the client must not be the source of truth for move legality.
+- Use `chess.js` APIs for legal moves, FEN, check, checkmate, draw, and promotion behavior.
+- Keep solo play stateless: the server rebuilds the position from the client-supplied FEN, validates the move, applies the AI reply, and returns a new `GameState` without persisting anything. The client owns persistence (React state plus `localStorage`).
+- Keep API route handlers on `export const runtime = "nodejs"`; they use Node's `crypto` and the app standardizes on the Node runtime.
 - Keep solo AI deterministic unless intentionally changing tests and UX.
 - Keep browser-only Three.js and Web Audio behavior out of server components. The scene is dynamically imported with `ssr: false`.
 - Avoid unrelated refactors. This repo is small; prefer direct, local changes that match the existing style.
@@ -53,16 +50,14 @@ Production uses Redis through `REDIS_URL`. Local development intentionally works
 
 - Run `npm run typecheck` after TypeScript, React, scene, or route-handler changes.
 - Run `npm test` after room, service, AI, API, or chess behavior changes.
-- For visual or interaction changes, run `npm run dev` and verify the page in a browser with the local memory store.
-- Use Redis locally only when explicitly testing Redis behavior.
+- For visual or interaction changes, run `npm run dev` and verify the page in a browser; solo play needs no backend store.
 
 ## Deployment Notes
 
 - Production URL: `https://enter-elysium.vercel.app`.
 - GitHub repo: `Ao-99-86/Enter-Elysium`.
 - Production branch: `main`.
-- Vercel must have `REDIS_URL` set for Production, Preview, and Development environments.
-- If `REDIS_URL` changes after a failed deployment, redeploy so the new environment value is included.
+- The app is stateless and needs no `REDIS_URL` or database; deploys succeed with no backend store configured.
 
 ## Collaboration Notes
 
