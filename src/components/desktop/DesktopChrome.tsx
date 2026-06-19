@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback } from "react";
 import type { GameShellState } from "@/lib/useGameShellState";
-import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
+import type { PlayerColor, GameState } from "@/lib/rooms/types";
 
 const ElysiumScene = dynamic(
   () =>
@@ -28,7 +28,7 @@ const ElysiumScene = dynamic(
   }
 );
 
-function statusText(room: PublicRoom | null, playerColor?: PlayerColor): string {
+function statusText(room: GameState | null, playerColor?: PlayerColor): string {
   if (!room) {
     return "Start a solo game against Elysium AI.";
   }
@@ -49,7 +49,7 @@ function statusText(room: PublicRoom | null, playerColor?: PlayerColor): string 
   return "Elysium AI to move.";
 }
 
-function statusClass(room: PublicRoom | null): string {
+function statusClass(room: GameState | null): string {
   if (!room) {
     return "";
   }
@@ -62,7 +62,7 @@ function statusClass(room: PublicRoom | null): string {
   return "";
 }
 
-function MoveList({ moves }: { moves: PublicRoom["moves"] }) {
+function MoveList({ moves }: { moves: GameState["moves"] }) {
   const rows = [];
   for (let index = 0; index < moves.length; index += 2) {
     rows.push({

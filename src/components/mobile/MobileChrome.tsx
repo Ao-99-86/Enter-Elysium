@@ -17,7 +17,7 @@ import { StatusPill, type StatusPillTone } from "./StatusPill";
 import { TurnBand } from "./TurnBand";
 import { useLocalStorageState } from "@/lib/useLocalStorageState";
 import type { GameShellState, PromotionChoice } from "@/lib/useGameShellState";
-import type { PlayerColor, PublicRoom } from "@/lib/rooms/types";
+import type { PlayerColor, GameState } from "@/lib/rooms/types";
 import styles from "./Mobile.module.css";
 
 const ElysiumScene = dynamic(
@@ -45,7 +45,7 @@ type StatusInfo = {
 };
 
 function statusInfo(
-  room: PublicRoom | null,
+  room: GameState | null,
   playerColor: PlayerColor | undefined,
   inCheck: boolean
 ): StatusInfo {
@@ -103,7 +103,7 @@ function statusInfo(
   };
 }
 
-function lastMoveLabel(room: PublicRoom | null): string {
+function lastMoveLabel(room: GameState | null): string {
   const last = room?.lastMove;
   if (!last) {
     return "";
@@ -112,7 +112,7 @@ function lastMoveLabel(room: PublicRoom | null): string {
   return `${who} played ${last.san}`;
 }
 
-function describeGameOver(room: PublicRoom, playerColor?: PlayerColor) {
+function describeGameOver(room: GameState, playerColor?: PlayerColor) {
   let title = "Game over";
   if (room.result === "checkmate" && room.winner) {
     const winner = room.winner === "white" ? "White" : "Black";

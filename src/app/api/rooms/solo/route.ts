@@ -3,7 +3,6 @@ import {
   createSinglePlayerRoom,
   type SoloColorChoice
 } from "@/lib/rooms/service";
-import { getRoomStore } from "@/lib/rooms/store";
 
 export const runtime = "nodejs";
 
@@ -17,7 +16,7 @@ export async function POST(request: Request) {
   try {
     const body = await readBody(request);
     const color = parseColor(body);
-    const result = await createSinglePlayerRoom(getRoomStore(), { color });
+    const result = createSinglePlayerRoom({ color });
     return ok(result, 201);
   } catch (error) {
     return handleApiError(error);
